@@ -1,0 +1,962 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Shipyard 2.0</title>
+<meta name="description" content="Turn any website repo into an Android APK and a Windows installer with one click.">
+<meta name="theme-color" content="#f26b1d">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23f26b1d'/%3E%3Cg fill='%23151b22'%3E%3Crect x='5.5' y='8.5' width='9.5' height='6.5' rx='1.2'/%3E%3Crect x='17' y='8.5' width='9.5' height='6.5' rx='1.2'/%3E%3Crect x='11.25' y='17' width='9.5' height='6.5' rx='1.2'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #e9ecee; --bg-inset: #f2f4f5; --panel: #ffffff; --panel-2: #ffffff;
+    --border: #cdd3d8; --border-muted: #e1e5e8;
+    --fg: #151b22; --fg-muted: #55606b;
+    --accent: #f26b1d; --accent-emphasis: #f26b1d; --accent-hover: #ff7d36;
+    --accent-text: #a84305; --accent-soft: #ffe8d8; --on-accent: #151b22;
+    --ink: #151b22; --on-ink: #ffffff;
+    --success: #15803d; --success-dim: #dcf2e2; --danger: #b42318; --warn: #8a5a00;
+    --mono: ui-monospace, "SF Mono", "Cascadia Code", Consolas, monospace;
+    --sans: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", sans-serif;
+    --radius: 8px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #101418; --bg-inset: #12171c; --panel: #1a2027; --panel-2: #1a2027;
+      --border: #303943; --border-muted: #262e36; --fg: #eaeef2; --fg-muted: #9aa5b0;
+      --accent: #ff8a3d; --accent-emphasis: #ff8a3d; --accent-hover: #ffa165;
+      --accent-text: #ffa165; --accent-soft: #3a2415; --on-accent: #151b22;
+      --ink: #eaeef2; --on-ink: #151b22;
+      --success: #5fd68a; --success-dim: #12301f; --danger: #ff8b82; --warn: #f0c04f;
+    }
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html { font-size: clamp(16px, .45vw + 11px, 19px); }
+  html, body { min-height: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--fg);
+    font-family: var(--sans); font-size: .94rem; line-height: 1.55;
+    padding-block: clamp(1.25rem, 3vw, 3rem) 4rem;
+    padding-left: max(clamp(16px, 3vw, 48px), env(safe-area-inset-left, 0px));
+    padding-right: max(clamp(16px, 3vw, 48px), env(safe-area-inset-right, 0px));
+    -webkit-text-size-adjust: 100%;
+  }
+  button, label, select { touch-action: manipulation; }
+  :focus-visible { outline: 3px solid var(--accent-text); outline-offset: 2px; }
+
+  .wrap { max-width: 1360px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr) clamp(320px, 30%, 420px); column-gap: clamp(1rem, 2vw, 2rem); align-items: start; }
+  .wrap > * { grid-column: 1; }
+  .wrap > .footer-note { grid-column: 1 / -1; }
+  .wrap > #progressCard { grid-column: 2; grid-row: 1 / span 7; position: sticky; top: 1.25rem; margin-bottom: 0; }
+  @media (max-width: 1060px) {
+    .wrap { grid-template-columns: minmax(0, 1fr); max-width: 880px; }
+    .wrap > #progressCard { grid-column: 1; grid-row: auto; position: static; margin-bottom: 1rem; }
+    .log { min-height: 140px; max-height: 320px; }
+  }
+
+  .brand { display: flex; align-items: center; gap: .8rem; margin-bottom: .9rem; }
+  .logo { width: 44px; height: 44px; flex-shrink: 0; }
+  .logo rect { fill: var(--ink); }
+  .logo rect.bg { fill: var(--accent); }
+  .brand h1 { font-size: 2rem; font-weight: 800; margin: 0; letter-spacing: -0.035em; line-height: 1; }
+  .brand .badge { font-size: .75rem; font-weight: 700; background: var(--ink); color: var(--on-ink); border-radius: 6px; padding: .22rem .55rem; }
+  .sub { color: var(--fg-muted); font-size: 1.02rem; line-height: 1.65; margin: 0 0 2rem; max-width: 82ch; }
+  .sub code { color: var(--fg); }
+
+  .card { display: grid; grid-template-columns: clamp(150px, 15vw, 210px) minmax(0, 1fr); column-gap: 1.75rem; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 1.6rem 1.6rem 1.7rem; margin-bottom: 1rem; }
+  .card > * { grid-column: 2; }
+  .card > .card-head { grid-column: 1; grid-row: 1 / span 40; align-self: start; position: sticky; top: 1.25rem; display: flex; flex-direction: column; align-items: flex-start; gap: .55rem; margin: 0; padding: 0 1.25rem 0 0; border: 0; border-right: 1px solid var(--border-muted); min-height: 100%; }
+  .card-head > i { display: grid; place-items: center; width: 2.3rem; height: 2.3rem; background: var(--ink); color: var(--on-ink); border-radius: 8px; font-size: .95rem; }
+  .card-head h2 { font-size: 1.15rem; font-weight: 750; letter-spacing: -0.015em; line-height: 1.2; margin: .15rem 0 0; }
+  .card-head .step-num { order: -1; margin: 0; font-size: .78rem; font-weight: 700; color: var(--accent-text); }
+
+  #progressCard { display: block; padding: 1.25rem; }
+  #progressCard > * { grid-column: auto; }
+  #progressCard > .card-head { position: static; flex-direction: row; align-items: center; gap: .65rem; min-height: 0; padding: 0 0 .9rem; margin: 0 0 1rem; border: 0; border-bottom: 1px solid var(--border-muted); }
+  #progressCard .card-head h2 { margin: 0; font-size: 1.05rem; }
+
+  label.field-label { display: flex; align-items: center; gap: .45rem; font-size: .88rem; font-weight: 650; margin-bottom: .4rem; }
+  label.field-label i { color: var(--fg-muted); width: 1rem; text-align: center; font-size: .8rem; }
+  .field { margin-bottom: 1.25rem; }
+  .field:last-child { margin-bottom: 0; }
+
+  input[type="text"], input[type="password"], input[type="number"], select {
+    width: 100%; min-height: 46px; background: var(--bg-inset); color: var(--fg);
+    border: 1px solid var(--border); border-radius: var(--radius);
+    padding: .55rem .8rem; font-size: .9rem; font-family: var(--mono);
+  }
+  input::placeholder { color: var(--fg-muted); opacity: .75; }
+  input[type="text"]:hover, input[type="password"]:hover, input[type="number"]:hover, select:hover { border-color: var(--fg-muted); }
+  input[type="text"]:focus, input[type="password"]:focus, input[type="number"]:focus, select:focus { outline: 3px solid var(--accent-soft); outline-offset: 0; border-color: var(--accent-text); background: var(--panel); }
+  select { font-family: var(--sans); cursor: pointer; }
+  input[type="color"] { width: 46px; height: 46px; padding: 4px; cursor: pointer; flex-shrink: 0; background: var(--bg-inset); border: 1px solid var(--border); border-radius: var(--radius); }
+  .color-pair { display: flex; gap: .5rem; align-items: center; }
+  .input-icon-wrap { position: relative; }
+  .input-icon-wrap input { padding-right: 3rem; }
+  .input-icon-wrap .toggle-visibility { position: absolute; right: .3rem; top: 50%; transform: translateY(-50%); width: 40px; height: 40px; background: none; border: none; border-radius: 6px; color: var(--fg-muted); cursor: pointer; font-size: .95rem; }
+  .input-icon-wrap .toggle-visibility:hover { color: var(--fg); background: var(--border-muted); }
+
+  .row { display: flex; gap: 1.25rem 1rem; flex-wrap: wrap; }
+  .row > .field { margin-bottom: 0; }
+  .card > .row { margin-bottom: 1.25rem; }
+  .card > .row:last-child { margin-bottom: 0; }
+  .row > .field { flex: 1; min-width: min(190px, 100%); }
+
+  .hint { font-size: .8rem; color: var(--fg-muted); margin: .5rem 0 0; line-height: 1.6; }
+  .hint a { color: var(--accent-text); font-weight: 650; text-decoration: underline; text-underline-offset: 2px; }
+  .hint code, .footer-note code, .sub code { background: var(--border-muted); border-radius: 4px; padding: .05rem .35rem; font-size: .92em; font-family: var(--mono); color: var(--fg); }
+  .hint.warn-text { color: var(--warn); }
+
+  .check-row { display: flex; align-items: flex-start; gap: .65rem; font-size: .88rem; color: var(--fg-muted); cursor: pointer; user-select: none; min-height: 30px; }
+  .check-row input[type="checkbox"] { width: 19px; height: 19px; margin: .1rem 0 0; accent-color: var(--accent-text); cursor: pointer; flex-shrink: 0; }
+  .check-row span { color: var(--fg); }
+  .divider-check { margin: 0 0 1rem; padding: .95rem 1.15rem; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; }
+
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: .6rem; width: 100%; min-height: 52px; background: var(--accent); color: var(--on-accent); border: 0; border-radius: 10px; padding: .7rem 1.2rem; font-size: 1rem; font-weight: 750; font-family: var(--sans); cursor: pointer; transition: background .12s ease; }
+  .btn:hover { background: var(--accent-hover); }
+  .btn:active { transform: translateY(1px); }
+  .btn:disabled { opacity: .5; cursor: not-allowed; transform: none; }
+  .btn.secondary { background: var(--panel); border: 1px solid var(--border); color: var(--fg); font-weight: 650; }
+  .btn.secondary:hover { background: var(--border-muted); }
+  .btn-row { display: flex; gap: .65rem; margin-bottom: 1rem; }
+  .btn-row .btn.secondary { width: auto; flex: 0 0 auto; padding-inline: 1.25rem; }
+  .btn-row .btn:not(.secondary) { flex: 1; }
+
+  .log { font-family: var(--mono); font-size: .8rem; background: #151b22; color: #d9e0e6; border-radius: var(--radius); padding: 1rem 1.1rem; max-height: clamp(240px, 55vh, 560px); min-height: clamp(160px, 28vh, 300px); overflow-y: auto; white-space: pre-wrap; word-break: break-word; line-height: 1.7; }
+  .log .ok { color: #5fd68a; }
+  .log .ok::before { content: "\f00c"; font-family: "Font Awesome 6 Free"; font-weight: 900; margin-right: .5em; }
+  .log .err { color: #ff8b82; }
+  .log .err::before { content: "\f00d"; font-family: "Font Awesome 6 Free"; font-weight: 900; margin-right: .5em; }
+  .log .warn { color: #f0c04f; }
+  .log .warn::before { content: "\f071"; font-family: "Font Awesome 6 Free"; font-weight: 900; margin-right: .5em; }
+  .log .dim { color: #93a0ac; }
+  .log .dim::before { content: "\f110"; font-family: "Font Awesome 6 Free"; font-weight: 900; margin-right: .5em; opacity: .6; }
+
+  @media (prefers-color-scheme: dark) { .log { background: #0b0f13; } }
+  .status-pill { display: inline-flex; align-items: center; gap: .4rem; margin-left: auto; font-size: .75rem; font-weight: 700; padding: .22rem .7rem; border-radius: 999px; background: var(--border-muted); color: var(--fg-muted); }
+  .status-pill.working { background: #fff0c9; color: #7a4f00; }
+  .status-pill.done { background: var(--success-dim); color: var(--success); }
+  .status-pill.error, .status-pill.failed { background: #fde2df; color: var(--danger); }
+  @media (prefers-color-scheme: dark) {
+    .status-pill.working { background: #3a2d0c; color: var(--warn); }
+    .status-pill.error, .status-pill.failed { background: #3b1715; }
+  }
+  .status-pill .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+
+  a { color: var(--accent-text); }
+  .footer-note { display: flex; gap: .8rem; font-size: .82rem; color: var(--fg-muted); line-height: 1.7; margin-top: .75rem; padding: 1.1rem 0 0; border-top: 1px solid var(--border); }
+  .footer-note i { margin-top: .25rem; flex-shrink: 0; }
+  .footer-note > div { columns: 2 24rem; column-gap: 2.5rem; }
+  .card-head .gutter-note { margin: .2rem 0 0; font-size: .84rem; font-weight: 400; line-height: 1.55; color: var(--fg-muted); max-width: 22ch; }
+
+  .release-box { display: none; margin-top: 1rem; padding: 1rem 1.1rem; background: var(--success-dim); border-radius: var(--radius); align-items: flex-start; gap: .7rem; }
+  .release-box i { color: var(--success); margin-top: .2rem; }
+  .release-box a { font-weight: 700; color: var(--success); }
+
+  .opt-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .65rem; }
+  @media (max-width: 520px) { .opt-grid { grid-template-columns: 1fr; } }
+  .opt { display: flex; align-items: center; gap: .75rem; min-height: 60px; background: var(--bg-inset); border: 1px solid var(--border); border-radius: 10px; padding: .7rem .9rem; cursor: pointer; user-select: none; }
+  .opt:hover { border-color: var(--fg-muted); }
+  .opt:has(input:checked) { border-color: var(--accent-text); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent-text); }
+  .opt input { width: 19px; height: 19px; accent-color: var(--accent-text); flex-shrink: 0; }
+  .opt i { color: var(--fg); width: 1.3rem; text-align: center; font-size: 1.25rem; }
+  .opt b { display: block; font-size: .92rem; font-weight: 700; }
+  .opt small { color: var(--fg-muted); font-size: .78rem; }
+
+  .icon-row { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
+  .icon-preview { width: 64px; height: 64px; border-radius: 14px; border: 1px dashed var(--border); background: var(--bg-inset) center/cover no-repeat; display: grid; place-items: center; color: var(--fg-muted); font-size: 1.2rem; flex-shrink: 0; }
+  .icon-preview.has { border-style: solid; }
+  canvas.icon-preview { width: 80px; height: 80px; border-radius: 18px; border: 1px solid var(--border); }
+  .icon-row .btn { width: auto; min-height: 42px; padding: .45rem 1rem; font-size: .88rem; }
+  input[type="file"] { display: none; }
+
+  .seg { display: inline-flex; background: var(--border-muted); border-radius: 10px; padding: 4px; gap: 2px; max-width: 100%; }
+  .seg label { cursor: pointer; }
+  .seg input { display: none; }
+  .seg span { display: block; padding: .5rem 1.05rem; font-size: .88rem; font-weight: 600; color: var(--fg-muted); border-radius: 7px; }
+  .seg input:checked + span { background: var(--ink); color: var(--on-ink); }
+  .seg label:hover input:not(:checked) + span { color: var(--fg); }
+
+  .sub-title { font-size: .88rem; font-weight: 750; color: var(--fg); margin: 0 0 .8rem; padding-top: 1.2rem; border-top: 1px solid var(--border-muted); display: flex; align-items: center; gap: .5rem; }
+  .sub-title i { color: var(--fg-muted); }
+  .card-head + .sub-title { margin-top: 0; padding-top: 0; border-top: 0; }
+
+  .jobs { display: none; margin-bottom: .9rem; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+  .job { display: flex; align-items: center; gap: .65rem; padding: .65rem .9rem; font-size: .84rem; border-bottom: 1px solid var(--border-muted); }
+  .job:last-child { border-bottom: 0; }
+  .job .jname { font-weight: 700; min-width: 9.5rem; }
+  .job .jstep { color: var(--fg-muted); font-family: var(--mono); font-size: .75rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .job i { width: 1rem; text-align: center; }
+  .job.queued i, .job.pending i, .job.skipped i { color: var(--fg-muted); }
+  .job.in_progress i { color: var(--warn); }
+  .job.success i { color: var(--success); }
+  .job.failure i, .job.cancelled i, .job.timed_out i { color: var(--danger); }
+  .dl-list { display: flex; flex-direction: column; gap: .35rem; }
+
+  @media (max-width: 720px) {
+    html { font-size: 16px; }
+    body { padding-block: 1.25rem 3rem; font-size: 16px; }
+    .brand h1 { font-size: 1.7rem; }
+    .sub { font-size: .98rem; margin-bottom: 1.4rem; }
+    .card { display: block; padding: 1.1rem 1rem 1.25rem; border-radius: 12px; }
+    .card > .card-head { position: static; flex-direction: row; align-items: center; gap: .65rem; min-height: 0; padding: 0 0 .9rem; margin: 0 0 1.1rem; border: 0; border-bottom: 1px solid var(--border-muted); }
+    .card-head > i { width: 2rem; height: 2rem; }
+    .card-head .step-num { order: 0; margin-left: auto; }
+    .card-head h2 { margin: 0; }
+    .card-head .gutter-note { display: none; }
+    input[type="text"], input[type="password"], input[type="number"], select { font-size: 16px; }
+    .row > .field { min-width: 100%; }
+    .job .jname { min-width: 7.5rem; }
+  }
+
+  input, select, .opt, .seg span, .btn, .toggle-visibility, .check-row input { transition: border-color .15s ease, background-color .15s ease, color .15s ease, box-shadow .15s ease, transform .12s ease; }
+  .opt:active { transform: scale(.985); }
+  .seg input:checked + span { animation: pick .18s ease-out; }
+  @keyframes pick { from { transform: scale(.94); } to { transform: scale(1); } }
+  .log > div { animation: line-in .22s ease-out; }
+  @keyframes line-in { from { opacity: 0; transform: translateX(-6px); } to { opacity: 1; transform: none; } }
+  .status-pill.working .dot { animation: pulse 1.1s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .25; transform: scale(.7); } }
+  .btn:disabled { position: relative; overflow: hidden; }
+  .release-box { animation: reveal .3s ease-out; }
+  @keyframes reveal { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+  .logo { transition: transform .25s ease; }
+  .brand:hover .logo { transform: rotate(-6deg); }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="brand">
+    <svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><rect class="bg" width="32" height="32" rx="7"/><rect x="5.5" y="8.5" width="9.5" height="6.5" rx="1.2"/><rect x="17" y="8.5" width="9.5" height="6.5" rx="1.2"/><rect x="11.25" y="17" width="9.5" height="6.5" rx="1.2"/></svg>
+    <h1>Shipyard</h1>
+    <span class="badge">v2.0</span>
+  </div>
+  <p class="sub">
+    Point this at any repo you own. It installs a build pipeline that packages
+    your website as an Android APK and/or a Windows installer and publishes it
+    to that repo's Releases. Run it once; after that every <code>git push</code>
+    rebuilds and publishes a fresh release automatically.
+  </p>
+
+  <div class="card">
+    <div class="card-head">
+      <i class="fa-solid fa-key"></i>
+      <h2>Credentials</h2>
+      <span class="step-num">STEP 1</span>
+      <p class="gutter-note">Used once to install the build pipeline. It is only sent to GitHub.</p>
+    </div>
+
+    <div class="field">
+      <label class="field-label" for="token"><i class="fa-solid fa-lock"></i>Personal access token</label>
+      <div class="input-icon-wrap">
+        <input id="token" type="password" placeholder="ghp_… or github_pat_…" autocomplete="off">
+        <button type="button" class="toggle-visibility" id="toggleToken" aria-label="Show token"><i class="fa-regular fa-eye"></i></button>
+      </div>
+      <p class="hint">
+        Classic token: tick <code>repo</code> <b>and</b> <code>workflow</code>
+        (GitHub refuses to create workflow files without <code>workflow</code>).
+        Fine-grained token: Contents, Actions and <b>Workflows</b> set to read/write.
+        Create one at
+        <a href="https://github.com/settings/tokens/new" target="_blank" rel="noopener">github.com/settings/tokens</a>.
+        It only goes from this page to GitHub's API; there is no server in between.
+      </p>
+      <label class="check-row" style="margin-top:.75rem;">
+        <input type="checkbox" id="rememberToken">
+        <span><i class="fa-regular fa-floppy-disk" style="margin-right:.35rem; color:var(--fg-muted);"></i>Remember this token in this browser</span>
+      </label>
+      <p class="hint warn-text" id="rememberWarning" style="display:none;">
+        <i class="fa-solid fa-triangle-exclamation"></i>
+        Stored in plain text in this browser's local storage. Fine on a personal
+        machine, best avoided on a shared or public computer.
+      </p>
+    </div>
+
+    <div class="field">
+      <label class="field-label" for="repo"><i class="fa-brands fa-git-alt"></i>Repository</label>
+      <input id="repo" type="text" placeholder="yourname/your-site">
+      <p class="hint">Format: owner/repo. The fields below fill in automatically and stay editable.</p>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-head">
+      <i class="fa-solid fa-mobile-screen-button"></i>
+      <h2>App details</h2>
+      <span class="step-num">STEP 2</span>
+      <p class="gutter-note">Name, icon and where the app loads its content from.</p>
+    </div>
+
+    <div class="row">
+      <div class="field">
+        <label class="field-label" for="appName"><i class="fa-regular fa-file-lines"></i>App name</label>
+        <input id="appName" type="text" placeholder="My App">
+      </div>
+      <div class="field">
+        <label class="field-label" for="appId"><i class="fa-solid fa-fingerprint"></i>App ID</label>
+        <input id="appId" type="text" placeholder="com.yourname.myapp">
+      </div>
+    </div>
+
+    <div class="field">
+      <label class="field-label"><i class="fa-solid fa-box-open"></i>Build</label>
+      <div class="opt-grid">
+        <label class="opt"><input type="checkbox" id="buildApk" checked><i class="fa-brands fa-android"></i><span><b>Android APK</b><small>Install on phones</small></span></label>
+        <label class="opt"><input type="checkbox" id="buildExe" checked><i class="fa-brands fa-windows"></i><span><b>Windows EXE</b><small>Setup installer</small></span></label>
+      </div>
+      <p class="hint">Tick one or both. The release only contains what you tick.</p>
+    </div>
+
+    <div class="field">
+      <label class="field-label"><i class="fa-regular fa-image"></i>App icon</label>
+      <div class="seg">
+        <label><input type="radio" name="iconMode" value="letter" checked><span>Letter</span></label>
+        <label><input type="radio" name="iconMode" value="fa"><span>Font Awesome</span></label>
+        <label><input type="radio" name="iconMode" value="image"><span>Image</span></label>
+      </div>
+      <div class="icon-row" style="margin-top:.9rem; align-items:flex-start;">
+        <canvas class="icon-preview" id="iconPreview" width="144" height="144"></canvas>
+        <div style="flex:1; min-width:230px;">
+          <div id="boxLetter">
+            <input id="iconText" type="text" maxlength="2" placeholder="e.g. R">
+            <p class="hint">One or two characters. Empty uses the first letter of the app name.</p>
+          </div>
+          <div id="boxFa" style="display:none">
+            <div class="row" style="gap:.5rem; flex-wrap:nowrap;">
+              <input id="iconFa" type="text" value="heart" placeholder="heart" style="flex:1">
+              <select id="iconFaStyle" style="width:auto"><option value="solid">Solid</option><option value="brands">Brands</option><option value="regular">Regular</option></select>
+            </div>
+            <p class="hint">Any free <a href="https://fontawesome.com/search?o=r&m=free" target="_blank" rel="noopener">Font Awesome 6</a> icon name, like <code>heart</code>, <code>droplet</code>, <code>cart-shopping</code>. Logos such as <code>github</code> or <code>whatsapp</code> need the Brands style.</p>
+          </div>
+          <div id="boxImage" style="display:none">
+            <div class="icon-row">
+              <button type="button" class="btn secondary" id="iconPick"><i class="fa-solid fa-upload"></i>Choose image</button>
+              <span class="hint" id="iconFileName" style="margin:0">No image chosen</span>
+            </div>
+            <p class="hint">Square PNG, 512&times;512 or larger works best. Non-square images are centre-cropped.</p>
+            <input type="file" id="iconFile" accept="image/png,image/jpeg,image/webp,image/svg+xml">
+          </div>
+        </div>
+      </div>
+      <div class="row" id="iconColors" style="margin-top:.9rem;">
+        <div class="field">
+          <label class="field-label">Background color</label>
+          <div class="color-pair"><input type="color" id="iconBg" value="#f26b1d"><input type="text" id="iconBgHex" value="#f26b1d" maxlength="7"></div>
+        </div>
+        <div class="field">
+          <label class="field-label">Letter / icon color</label>
+          <div class="color-pair"><input type="color" id="iconFg" value="#ffffff"><input type="text" id="iconFgHex" value="#ffffff" maxlength="7"></div>
+        </div>
+      </div>
+      <p class="hint" id="iconHint">The icon is drawn here at 1024&times;1024 and used for both the APK and the EXE.</p>
+    </div>
+
+    <div class="field">
+      <label class="field-label" for="mode"><i class="fa-solid fa-sitemap"></i>Source</label>
+      <select id="mode">
+        <option value="url">Live URL (updates itself)</option>
+        <option value="bundle">Bundled files (works offline)</option>
+      </select>
+    </div>
+
+    <div class="field" id="urlField">
+      <label class="field-label" for="webUrl"><i class="fa-solid fa-link"></i>Website URL</label>
+      <input id="webUrl" type="text" placeholder="https://you.github.io/my-site/">
+      <p class="hint">Must start with <code>https://</code>. The app always shows the live site, so site changes appear in the installed app without reinstalling.</p>
+    </div>
+    <div class="field" id="dirField" style="display:none">
+      <label class="field-label" for="siteDir"><i class="fa-regular fa-folder-open"></i>Folder with your site's files</label>
+      <input id="siteDir" type="text" placeholder="." value=".">
+      <p class="hint">Use <code>.</code> if <code>index.html</code> is in the repo root, or a folder name like <code>docs</code>.</p>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-head">
+      <i class="fa-solid fa-sliders"></i>
+      <h2>Options</h2>
+      <span class="step-num">STEP 3</span>
+      <p class="gutter-note">Version number, splash screen and window behaviour.</p>
+    </div>
+
+    <div class="sub-title"><i class="fa-solid fa-tag"></i>General</div>
+    <div class="row">
+      <div class="field">
+        <label class="field-label" for="verPrefix">Version prefix</label>
+        <input id="verPrefix" type="text" value="1.0" maxlength="9">
+        <p class="hint">Releases become <code>prefix.N</code>, for example 1.0.12. Raise it (2.0) for a big update.</p>
+      </div>
+      <div class="field">
+        <label class="field-label">Splash and loading background</label>
+        <div class="color-pair"><input type="color" id="splashColor" value="#f26b1d"><input type="text" id="splashHex" value="#f26b1d" maxlength="7"></div>
+        <p class="hint">Shown while the app starts, with your icon in the middle. Follows the icon background until you change it.</p>
+      </div>
+    </div>
+
+    <div class="sub-title"><i class="fa-brands fa-android"></i>Android</div>
+    <div class="field">
+      <label class="field-label" for="orientation">Screen orientation</label>
+      <select id="orientation">
+        <option value="auto">Auto (follow the phone)</option>
+        <option value="portrait">Portrait only</option>
+        <option value="landscape">Landscape only</option>
+      </select>
+    </div>
+
+    <div class="sub-title"><i class="fa-brands fa-windows"></i>Windows</div>
+    <div class="row">
+      <div class="field"><label class="field-label" for="exeWidth">Window width</label><input id="exeWidth" type="number" min="300" max="7680" value="1200"></div>
+      <div class="field"><label class="field-label" for="exeHeight">Window height</label><input id="exeHeight" type="number" min="300" max="4320" value="800"></div>
+    </div>
+    <div class="opt-grid">
+      <label class="check-row"><input type="checkbox" id="exeMax" checked><span>Start maximized</span></label>
+      <label class="check-row"><input type="checkbox" id="exeResize" checked><span>Allow resizing the window</span></label>
+    </div>
+  </div>
+
+  <div class="divider-check">
+    <label class="check-row">
+      <input type="checkbox" id="cleanReinstall" checked>
+      <span><i class="fa-solid fa-broom" style="margin-right:.35rem; color:var(--fg-muted);"></i>Remove old pipeline files first (old config, old icon, old workflow names), then install fresh ones</span>
+    </label>
+  </div>
+
+  <div class="btn-row">
+    <button class="btn" id="runBtn"><i class="fa-solid fa-play"></i>Install pipeline and build</button>
+    <button class="btn secondary" id="clearBtn" aria-label="Clear log"><i class="fa-solid fa-xmark"></i></button>
+  </div>
+
+  <div class="card" id="progressCard">
+    <div class="card-head">
+      <i class="fa-solid fa-terminal"></i>
+      <h2>Progress</h2>
+      <span class="status-pill" id="statusPill"><span class="dot"></span><span id="statusPillText">idle</span></span>
+    </div>
+    <div class="jobs" id="jobs"></div>
+    <div class="log" id="log"><span class="dim">Waiting to start.</span></div>
+    <div class="release-box" id="releaseBox">
+      <i class="fa-solid fa-circle-check"></i>
+      <div>
+        <div>Build published. <a id="releaseLink" href="#" target="_blank" rel="noopener">Open the release <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:.75em;"></i></a></div>
+        <div class="dl-list" id="dlList" style="margin-top:.5rem;"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer-note">
+    <i class="fa-solid fa-circle-info"></i>
+    <div>
+      Installing adds <code>.github/workflows/build-apps.yml</code>,
+      <code>app.config.json</code> and your icon to the repo through GitHub's
+      REST API. GitHub's runners do the building (Capacitor for the APK, Tauri
+      for the installer) and this page follows each job live. A build takes
+      roughly five to twelve minutes. Releases are named
+      <b>App 1.0.N</b> and the files keep a clean fixed name
+      (<code>App.apk</code>, <code>App-Setup.exe</code>), so
+      <code>/releases/latest/download/App.apk</code> always points to the newest
+      build. APKs are debug-signed unless you add signing secrets
+      (<code>ANDROID_KEYSTORE_BASE64</code>, <code>ANDROID_KEYSTORE_PASSWORD</code>,
+      <code>ANDROID_KEY_ALIAS</code>, <code>ANDROID_KEY_PASSWORD</code>). Without a
+      stable key, Android needs the old app uninstalled before a bundled-files
+      update; live-URL apps update themselves.
+    </div>
+  </div>
+
+</div>
+
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const logEl = $('log'), statusPill = $('statusPill'), releaseBox = $('releaseBox'), jobsEl = $('jobs');
+  const WORKFLOW_PATH = '.github/workflows/build-apps.yml';
+  const CONFIG_PATH = 'app.config.json';
+  const ICON_PATH = '.github/app-icon.png';
+  const LEGACY_PATHS = ['.github/workflows/build.yml', '.github/workflows/build-apk.yml', '.github/workflows/build-exe.yml'];
+  const WORKFLOW_TEMPLATE = "name: Build Apps\n\non:\n  push:\n    branches: [\"__BRANCH__\"]\n  workflow_dispatch:\n\npermissions:\n  contents: write\n\nconcurrency:\n  group: build-apps\n  cancel-in-progress: true\n\njobs:\n  config:\n    name: Read settings\n    runs-on: ubuntu-latest\n    outputs:\n      app_name: ${{ steps.cfg.outputs.app_name }}\n      file_name: ${{ steps.cfg.outputs.file_name }}\n      app_id: ${{ steps.cfg.outputs.app_id }}\n      web_url: ${{ steps.cfg.outputs.web_url }}\n      site_dir: ${{ steps.cfg.outputs.site_dir }}\n      build_apk: ${{ steps.cfg.outputs.build_apk }}\n      build_exe: ${{ steps.cfg.outputs.build_exe }}\n      icon: ${{ steps.cfg.outputs.icon }}\n      version: ${{ steps.cfg.outputs.version }}\n    steps:\n      - uses: actions/checkout@v7\n      - id: cfg\n        run: |\n          set -euo pipefail\n          APP_NAME=$(jq -r '.app_name' app.config.json)\n          FILE_NAME=$(printf '%s' \"$APP_NAME\" | sed -E 's/[^A-Za-z0-9]+/-/g; s/^-+//; s/-+$//')\n          [ -n \"$FILE_NAME\" ] || FILE_NAME=App\n          ICON=$(jq -r '.icon // \"\"' app.config.json)\n          [ -n \"$ICON\" ] && [ -f \"$ICON\" ] || ICON=\"\"\n          VP=$(jq -r '.version_prefix // \"1.0\"' app.config.json)\n          printf '%s' \"$VP\" | grep -Eq '^[0-9]+\\.[0-9]+$' || VP=1.0\n          {\n            echo \"app_name=$APP_NAME\"\n            echo \"file_name=$FILE_NAME\"\n            echo \"app_id=$(jq -r '.app_id' app.config.json)\"\n            echo \"web_url=$(jq -r '.web_url // \"\"' app.config.json)\"\n            echo \"site_dir=$(jq -r '.site_dir // \".\"' app.config.json)\"\n            echo \"build_apk=$(jq -r 'if .build_apk == false then \"false\" else \"true\" end' app.config.json)\"\n            echo \"build_exe=$(jq -r 'if .build_exe == false then \"false\" else \"true\" end' app.config.json)\"\n            echo \"icon=$ICON\"\n            echo \"version=${VP}.${GITHUB_RUN_NUMBER}\"\n          } >> \"$GITHUB_OUTPUT\"\n\n  icon:\n    name: Prepare icon\n    needs: config\n    runs-on: ubuntu-latest\n    env:\n      APP_NAME: ${{ needs.config.outputs.app_name }}\n      ICON: ${{ needs.config.outputs.icon }}\n    steps:\n      - uses: actions/checkout@v7\n      - uses: actions/setup-python@v6\n        with: { python-version: \"3.12\" }\n      - run: python -m pip install --quiet pillow\n      - name: Build icon set\n        run: |\n          mkdir -p out\n          python - <<'PY'\n          import json, os, re\n          from PIL import Image, ImageDraw, ImageFont\n          S = 1024\n          cfg = json.load(open(\"app.config.json\"))\n          path = os.environ.get(\"ICON\", \"\")\n          if path and os.path.isfile(path):\n              img = Image.open(path).convert(\"RGBA\")\n              w, h = img.size\n              m = min(w, h)\n              img = img.crop(((w - m) // 2, (h - m) // 2, (w - m) // 2 + m, (h - m) // 2 + m)).resize((S, S), Image.LANCZOS)\n          else:\n              name = (os.environ.get(\"APP_NAME\") or \"A\").strip() or \"A\"\n              img = Image.new(\"RGBA\", (S, S), (242, 107, 29, 255))\n              d = ImageDraw.Draw(img)\n              try:\n                  font = ImageFont.truetype(\"/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf\", 620)\n              except Exception:\n                  font = ImageFont.load_default(size=620)\n              d.text((S / 2, S / 2), name[0].upper(), fill=(255, 255, 255, 255), font=font, anchor=\"mm\")\n          img.save(\"out/icon.png\")\n          # Android adaptive icon: shrink into the safe zone over a matching background colour\n          bg = img.getpixel((6, 6))\n          if bg[3] < 255:\n              bg = (255, 255, 255, 255)\n          Image.new(\"RGBA\", (S, S), bg).save(\"out/icon-background.png\")\n          inner = int(S * 0.62)\n          fg = Image.new(\"RGBA\", (S, S), (0, 0, 0, 0))\n          fg.paste(img.resize((inner, inner), Image.LANCZOS), ((S - inner) // 2, (S - inner) // 2))\n          fg.save(\"out/icon-foreground.png\")\n          img.save(\"out/icon-only.png\")\n          # Splash screen: icon centred on the chosen colour (replaces the default Capacitor logo)\n          sc = cfg.get(\"splash_color\") or \"\"\n          if re.fullmatch(r\"#[0-9a-fA-F]{6}\", sc):\n              sbg = tuple(int(sc[i:i + 2], 16) for i in (1, 3, 5)) + (255,)\n          else:\n              sbg = bg\n          SP = 2732\n          splash = Image.new(\"RGBA\", (SP, SP), sbg)\n          ic = int(SP * 0.26)\n          splash.paste(img.resize((ic, ic), Image.LANCZOS), ((SP - ic) // 2, (SP - ic) // 2))\n          splash.save(\"out/splash.png\")\n          splash.save(\"out/splash-dark.png\")\n          PY\n      - uses: actions/upload-artifact@v7\n        with:\n          name: icon-set\n          path: out/*.png\n          if-no-files-found: error\n\n  build-apk:\n    name: Android APK\n    needs: [config, icon]\n    if: ${{ needs.config.outputs.build_apk == 'true' }}\n    runs-on: ubuntu-latest\n    env:\n      APP_NAME: ${{ needs.config.outputs.app_name }}\n      FILE_NAME: ${{ needs.config.outputs.file_name }}\n      APP_ID: ${{ needs.config.outputs.app_id }}\n      WEB_URL: ${{ needs.config.outputs.web_url }}\n      SITE_DIR: ${{ needs.config.outputs.site_dir }}\n      VERSION: ${{ needs.config.outputs.version }}\n    steps:\n      - uses: actions/checkout@v7\n      - uses: actions/setup-node@v7\n        with: { node-version: 22 }\n      - uses: actions/setup-java@v5\n        with: { distribution: temurin, java-version: 21 }\n      - uses: actions/download-artifact@v8\n        with:\n          name: icon-set\n          path: icon-set\n      - name: Install Capacitor\n        run: |\n          mkdir -p work-apk/www work-apk/assets\n          cd work-apk\n          npm init -y > /dev/null\n          npm install --no-audit --no-fund @capacitor/core@8 @capacitor/android@8\n          npm install --no-audit --no-fund -D @capacitor/cli@8 @capacitor/assets@3\n      - name: Prepare web content\n        run: |\n          ROOT=\"$GITHUB_WORKSPACE\"\n          if [ -n \"$WEB_URL\" ]; then\n            echo '<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body></body></html>' > work-apk/www/index.html\n          elif [ \"$SITE_DIR\" = \".\" ]; then\n            tar -C \"$ROOT\" --exclude=./.git --exclude=./.github --exclude=./work-apk --exclude=./icon-set --exclude=./node_modules --exclude=./app.config.json -cf - . | tar -C work-apk/www -xf -\n          else\n            cp -r \"$ROOT/$SITE_DIR/.\" work-apk/www/\n          fi\n      - name: Configure Capacitor and add Android\n        working-directory: work-apk\n        run: |\n          CFG=\"$GITHUB_WORKSPACE/app.config.json\"\n          BG=$(jq -r '.splash_color // \"\"' \"$CFG\")\n          printf '%s' \"$BG\" | grep -Eq '^#[0-9a-fA-F]{6}$' || BG=\"\"\n          jq -n --arg id \"$APP_ID\" --arg name \"$APP_NAME\" --arg url \"$WEB_URL\" --arg bg \"$BG\" '\n            {appId: $id, appName: $name, webDir: \"www\"}\n            + (if $bg == \"\" then {} else {backgroundColor: $bg} end)\n            + (if $url == \"\" then {} else\n                ($url | capture(\"^https?://(?<h>[^/]+)\").h) as $h\n                | {server: {url: $url, cleartext: false, allowNavigation: [$h, (\"*.\" + $h)]}}\n              end)' > capacitor.config.json\n          cat capacitor.config.json\n          npx cap add android\n          ORI=$(jq -r '.android_orientation // \"auto\"' \"$CFG\")\n          case \"$ORI\" in\n            portrait|landscape)\n              sed -i \"0,/<activity/s//<activity android:screenOrientation=\\\"$ORI\\\"/\" android/app/src/main/AndroidManifest.xml ;;\n          esac\n      - name: Apply icon and version\n        working-directory: work-apk\n        run: |\n          cp ../icon-set/*.png assets/\n          npx capacitor-assets generate --android\n          sed -i -E \"s/versionCode [0-9]+/versionCode ${GITHUB_RUN_NUMBER}/; s/versionName \\\"[^\\\"]*\\\"/versionName \\\"${VERSION}\\\"/\" android/app/build.gradle\n          npx cap sync android\n      - name: Build APK\n        working-directory: work-apk/android\n        env:\n          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}\n          KS_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}\n          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}\n          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}\n        run: |\n          mkdir -p ../dist\n          if [ -n \"$KS_B64\" ]; then\n            echo \"$KS_B64\" | base64 -d > app/release.keystore\n            ./gradlew assembleRelease --no-daemon \\\n              -Pandroid.injected.signing.store.file=\"$PWD/app/release.keystore\" \\\n              -Pandroid.injected.signing.store.password=\"$KS_PASSWORD\" \\\n              -Pandroid.injected.signing.key.alias=\"$KEY_ALIAS\" \\\n              -Pandroid.injected.signing.key.password=\"$KEY_PASSWORD\"\n            cp app/build/outputs/apk/release/*.apk \"../dist/${FILE_NAME}.apk\"\n          else\n            ./gradlew assembleDebug --no-daemon\n            cp app/build/outputs/apk/debug/*.apk \"../dist/${FILE_NAME}.apk\"\n          fi\n      - uses: actions/upload-artifact@v7\n        with:\n          name: build-apk\n          path: work-apk/dist/*.apk\n          if-no-files-found: error\n\n  build-exe:\n    name: Windows installer\n    needs: [config, icon]\n    if: ${{ needs.config.outputs.build_exe == 'true' }}\n    runs-on: windows-latest\n    defaults:\n      run:\n        shell: bash\n    env:\n      APP_NAME: ${{ needs.config.outputs.app_name }}\n      FILE_NAME: ${{ needs.config.outputs.file_name }}\n      APP_ID: ${{ needs.config.outputs.app_id }}\n      WEB_URL: ${{ needs.config.outputs.web_url }}\n      SITE_DIR: ${{ needs.config.outputs.site_dir }}\n      VERSION: ${{ needs.config.outputs.version }}\n    steps:\n      - uses: actions/checkout@v7\n      - uses: actions/setup-node@v7\n        with: { node-version: 22 }\n      - uses: dtolnay/rust-toolchain@stable\n      - uses: actions/download-artifact@v8\n        with:\n          name: icon-set\n          path: icon-set\n      - name: Install Tauri CLI\n        run: npm install -g @tauri-apps/cli@2\n      - name: Prepare web content\n        run: |\n          ROOT=\"$GITHUB_WORKSPACE\"\n          mkdir -p work-exe/www work-exe/src-tauri/src\n          if [ -n \"$WEB_URL\" ]; then\n            echo '<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body></body></html>' > work-exe/www/index.html\n          elif [ \"$SITE_DIR\" = \".\" ]; then\n            tar -C \"$ROOT\" --exclude=./.git --exclude=./.github --exclude=./work-exe --exclude=./icon-set --exclude=./node_modules --exclude=./app.config.json -cf - . | tar -C work-exe/www -xf -\n          else\n            cp -r \"$ROOT/$SITE_DIR/.\" work-exe/www/\n          fi\n      - name: Write Tauri project\n        working-directory: work-exe/src-tauri\n        run: |\n          node -e '\n            const fs = require(\"fs\");\n            const path = require(\"path\");\n            const e = process.env;\n            const cfg = JSON.parse(fs.readFileSync(path.join(e.GITHUB_WORKSPACE, \"app.config.json\"), \"utf8\"));\n            const dim = (v, d) => (Number.isFinite(+v) && +v >= 300 ? Math.round(+v) : d);\n            const conf = {\n              \"$schema\": \"https://schema.tauri.app/config/2\",\n              productName: e.APP_NAME,\n              version: e.VERSION,\n              identifier: e.APP_ID,\n              build: { frontendDist: \"../www\" },\n              app: {\n                windows: [{ title: e.APP_NAME, url: e.WEB_URL || \"index.html\", width: dim(cfg.exe_width, 1200), height: dim(cfg.exe_height, 800), maximized: cfg.exe_maximized !== false, resizable: cfg.exe_resizable !== false }],\n                security: { csp: null }\n              },\n              bundle: { active: true, targets: [\"nsis\"], icon: [\"icons/32x32.png\", \"icons/128x128.png\", \"icons/128x128@2x.png\", \"icons/icon.ico\"] }\n            };\n            fs.writeFileSync(\"tauri.conf.json\", JSON.stringify(conf, null, 2));\n          '\n          printf '[package]\\nname = \"app\"\\nversion = \"%s\"\\nedition = \"2021\"\\n\\n[build-dependencies]\\ntauri-build = { version = \"2\" }\\n\\n[dependencies]\\ntauri = { version = \"2\" }\\n' \"$VERSION\" > Cargo.toml\n          printf 'fn main() { tauri_build::build() }\\n' > build.rs\n          printf '#![cfg_attr(not(debug_assertions), windows_subsystem = \"windows\")]\\n\\nfn main() {\\n    tauri::Builder::default()\\n        .run(tauri::generate_context!())\\n        .expect(\"error while running tauri application\");\\n}\\n' > src/main.rs\n          tauri icon \"$GITHUB_WORKSPACE/icon-set/icon.png\"\n      - name: Build installer\n        working-directory: work-exe/src-tauri\n        run: |\n          tauri build --bundles nsis\n          mkdir -p ../dist\n          cp target/release/bundle/nsis/*.exe \"../dist/${FILE_NAME}-Setup.exe\"\n      - uses: actions/upload-artifact@v7\n        with:\n          name: build-exe\n          path: work-exe/dist/*.exe\n          if-no-files-found: error\n\n  release:\n    name: Publish release\n    needs: [config, build-apk, build-exe]\n    if: ${{ !cancelled() && needs.config.result == 'success' && !contains(needs.*.result, 'failure') }}\n    runs-on: ubuntu-latest\n    env:\n      APP_NAME: ${{ needs.config.outputs.app_name }}\n      FILE_NAME: ${{ needs.config.outputs.file_name }}\n      VERSION: ${{ needs.config.outputs.version }}\n      BUILD_APK: ${{ needs.config.outputs.build_apk }}\n      BUILD_EXE: ${{ needs.config.outputs.build_exe }}\n    steps:\n      - uses: actions/download-artifact@v8\n        with:\n          pattern: build-*\n          merge-multiple: true\n          path: dist\n      - name: Write release notes\n        run: |\n          {\n            echo \"### Downloads\"\n            [ \"$BUILD_APK\" = \"true\" ] && echo \"- **Android:** \\`${FILE_NAME}.apk\\`\"\n            [ \"$BUILD_EXE\" = \"true\" ] && echo \"- **Windows:** \\`${FILE_NAME}-Setup.exe\\`\"\n            echo\n            echo \"Built automatically from the latest push to \\`${GITHUB_REF_NAME}\\`.\"\n          } > notes.md\n      - uses: softprops/action-gh-release@v3\n        with:\n          tag_name: v${{ needs.config.outputs.version }}\n          target_commitish: ${{ github.sha }}\n          name: ${{ needs.config.outputs.app_name }} ${{ needs.config.outputs.version }}\n          body_path: notes.md\n          files: dist/*\n          make_latest: true\n          fail_on_unmatched_files: true\n";
+
+
+  // ---------- small helpers ----------
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const encPath = (p) => p.split('/').map(encodeURIComponent).join('/');
+  function toB64Text(str) {
+    const bytes = new TextEncoder().encode(str);
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return btoa(bin);
+  }
+  function log(msg, cls) {
+    if (logEl.firstElementChild && logEl.firstElementChild.tagName === 'SPAN') logEl.innerHTML = '';
+    const line = document.createElement('div');
+    if (cls) line.className = cls;
+    line.textContent = msg;
+    logEl.appendChild(line);
+    logEl.scrollTop = logEl.scrollHeight;
+  }
+  function setStatus(s) {
+    $('statusPillText').textContent = s;
+    statusPill.className = 'status-pill ' + s;
+  }
+  function clearLog() {
+    logEl.innerHTML = '<span class="dim">Waiting to start.</span>';
+    releaseBox.style.display = 'none';
+    jobsEl.style.display = 'none'; jobsEl.innerHTML = '';
+    document.title = 'Shipyard';
+    setStatus('idle');
+  }
+  $('clearBtn').addEventListener('click', clearLog);
+
+  // ---------- form behaviour ----------
+  $('mode').addEventListener('change', (e) => {
+    const isUrl = e.target.value === 'url';
+    $('urlField').style.display = isUrl ? 'block' : 'none';
+    $('dirField').style.display = isUrl ? 'none' : 'block';
+  });
+  $('toggleToken').addEventListener('click', () => {
+    const t = $('token'), icon = $('toggleToken').querySelector('i');
+    const show = t.type === 'password';
+    t.type = show ? 'text' : 'password';
+    icon.className = show ? 'fa-regular fa-eye-slash' : 'fa-regular fa-eye';
+  });
+
+  const TOKEN_KEY = 'web2app_gh_token';
+  try {
+    const saved = localStorage.getItem(TOKEN_KEY);
+    if (saved) { $('token').value = saved; $('rememberToken').checked = true; $('rememberWarning').style.display = 'block'; }
+  } catch (e) { /* storage unavailable */ }
+  $('rememberToken').addEventListener('change', (e) => {
+    $('rememberWarning').style.display = e.target.checked ? 'block' : 'none';
+    try {
+      if (!e.target.checked) localStorage.removeItem(TOKEN_KEY);
+      else if ($('token').value.trim()) localStorage.setItem(TOKEN_KEY, $('token').value.trim());
+    } catch (err) { /* ignore */ }
+  });
+  $('token').addEventListener('input', () => {
+    if ($('rememberToken').checked) { try { localStorage.setItem(TOKEN_KEY, $('token').value.trim()); } catch (err) { /* ignore */ } }
+  });
+
+  // auto-fill name / id / url from the repo field
+  let nameEdited = false, idEdited = false, urlEdited = false;
+  $('appName').addEventListener('input', () => { nameEdited = true; });
+  $('appId').addEventListener('input', () => { idEdited = true; });
+  $('webUrl').addEventListener('input', () => { urlEdited = true; });
+
+  function slugToTitle(repo) {
+    return repo.replace(/\.(app|com|io|org|net|dev|site)$/i, '').replace(/[-_.]+/g, ' ').trim()
+      .replace(/\b\w/g, (c) => c.toUpperCase()) || repo;
+  }
+  function slugToId(owner, repo) {
+    const seg = (s, fallback) => {
+      let v = s.toLowerCase().replace(/\.(app|com|io|org|net|dev|site)$/i, '').replace(/[^a-z0-9]/g, '');
+      if (!v) v = fallback;
+      if (!/^[a-z]/.test(v)) v = 'a' + v;
+      return v;
+    };
+    return `com.${seg(owner, 'app')}.${seg(repo, 'myapp')}`;
+  }
+  function parseRepo() {
+    const m = $('repo').value.trim().replace(/^https?:\/\/github\.com\//i, '').replace(/\.git$/i, '').replace(/\/+$/, '').split('/');
+    return m.length === 2 && m[0] && m[1] ? { owner: m[0], repo: m[1] } : null;
+  }
+  $('repo').addEventListener('input', () => {
+    const r = parseRepo();
+    if (!r) return;
+    if (!nameEdited || !$('appName').value.trim()) $('appName').value = slugToTitle(r.repo);
+    if (!idEdited || !$('appId').value.trim()) $('appId').value = slugToId(r.owner, r.repo);
+    if (!urlEdited || !$('webUrl').value.trim()) $('webUrl').value = `https://${r.owner.toLowerCase()}.github.io/${r.repo}/`;
+  });
+  $('repo').addEventListener('change', async () => {
+    const r = parseRepo(), token = $('token').value.trim();
+    if (!r || !token || urlEdited) return;
+    try {
+      const pages = await gh(`/repos/${r.owner}/${r.repo}/pages`, token);
+      if (pages && pages.html_url) $('webUrl').value = pages.html_url;
+    } catch (e) { /* no Pages site, keep the guess */ }
+  });
+
+  // ---------- icon ----------
+  let iconImg = null, iconSeq = 0;
+  const modeVal = () => document.querySelector('input[name="iconMode"]:checked').value;
+  const HEX = /^#[0-9a-fA-F]{6}$/;
+  function bindColor(pickId, hexId, onChange) {
+    const p = $(pickId), h = $(hexId);
+    p.addEventListener('input', () => { h.value = p.value; onChange(); });
+    h.addEventListener('input', () => { if (HEX.test(h.value.trim())) { p.value = h.value.trim(); onChange(); } });
+  }
+  let splashEdited = false;
+  bindColor('iconBg', 'iconBgHex', () => {
+    if (!splashEdited) { $('splashColor').value = $('iconBg').value; $('splashHex').value = $('iconBg').value; }
+    refreshIcon();
+  });
+  bindColor('iconFg', 'iconFgHex', () => refreshIcon());
+  bindColor('splashColor', 'splashHex', () => { splashEdited = true; });
+  document.querySelectorAll('input[name="iconMode"]').forEach((r) => r.addEventListener('change', () => {
+    const m = modeVal();
+    $('boxLetter').style.display = m === 'letter' ? 'block' : 'none';
+    $('boxFa').style.display = m === 'fa' ? 'block' : 'none';
+    $('boxImage').style.display = m === 'image' ? 'block' : 'none';
+    $('iconColors').style.display = m === 'image' ? 'none' : 'flex';
+    refreshIcon();
+  }));
+  ['iconText', 'iconFa'].forEach((id) => $(id).addEventListener('input', () => refreshIcon()));
+  $('iconFaStyle').addEventListener('change', () => refreshIcon());
+  $('appName').addEventListener('input', () => { if (modeVal() === 'letter' && !$('iconText').value.trim()) refreshIcon(); });
+  $('iconPick').addEventListener('click', () => $('iconFile').click());
+  $('iconFile').addEventListener('change', (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => {
+      iconImg = img; $('iconFileName').textContent = file.name;
+      const s = Math.min(img.naturalWidth || 512, img.naturalHeight || 512);
+      $('iconHint').textContent = s < 512 ? `That image is only ${s}px, so the icon may look soft. 512px or larger is better.` : 'Image ready.';
+      refreshIcon();
+    };
+    img.onerror = () => { iconImg = null; $('iconHint').textContent = 'Could not read that image.'; refreshIcon(); };
+    img.src = url;
+  });
+
+  const FA_FAMILY = { solid: [900, 'Font Awesome 6 Free'], regular: [400, 'Font Awesome 6 Free'], brands: [400, 'Font Awesome 6 Brands'] };
+  function faGlyph(raw, style) {
+    let n = raw.trim().toLowerCase().split(/\s+/).filter((t) => !/^fa(-(solid|regular|brands|fw))?$/.test(t)).pop() || '';
+    n = n.replace(/^fa-/, '');
+    if (!/^[a-z0-9-]+$/.test(n)) return null;
+    const el = document.createElement('i');
+    el.className = `fa-${style} fa-${n}`; el.style.cssText = 'position:absolute;left:-9999px;top:0';
+    document.body.appendChild(el);
+    const c = getComputedStyle(el, '::before').content;
+    el.remove();
+    if (!c || c === 'none' || c === 'normal' || c === '""') return null;
+    return c.replace(/^["']|["']$/g, '');
+  }
+  function drawGlyph(ctx, S, text, weight, family, color) {
+    ctx.fillStyle = color; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    ctx.font = `${weight} 100px ${family}`;
+    let m = ctx.measureText(text);
+    const w0 = m.actualBoundingBoxLeft + m.actualBoundingBoxRight, h0 = m.actualBoundingBoxAscent + m.actualBoundingBoxDescent;
+    const size = Math.max(10, 100 * (0.56 * S) / Math.max(w0, h0, 1));
+    ctx.font = `${weight} ${size}px ${family}`;
+    m = ctx.measureText(text);
+    const x = S / 2 - (m.actualBoundingBoxRight - m.actualBoundingBoxLeft) / 2;
+    const y = S / 2 + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2;
+    ctx.fillText(text, x, y);
+  }
+  // paints the chosen icon into ctx at S x S; resolves to an error message or null
+  async function paintIcon(ctx, S) {
+    const mode = modeVal();
+    ctx.clearRect(0, 0, S, S);
+    const bg = HEX.test($('iconBgHex').value.trim()) ? $('iconBgHex').value.trim() : '#f26b1d';
+    const fg = HEX.test($('iconFgHex').value.trim()) ? $('iconFgHex').value.trim() : '#ffffff';
+    if (mode === 'image') {
+      if (!iconImg) return 'Choose an image first.';
+      const nw = iconImg.naturalWidth || 512, nh = iconImg.naturalHeight || 512, s = Math.min(nw, nh);
+      ctx.drawImage(iconImg, (nw - s) / 2, (nh - s) / 2, s, s, 0, 0, S, S);
+      return null;
+    }
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, S, S);
+    if (mode === 'letter') {
+      const t = ($('iconText').value.trim() || $('appName').value.trim().charAt(0) || 'A').slice(0, 2).toUpperCase();
+      drawGlyph(ctx, S, t, 700, '"Segoe UI", "Helvetica Neue", Arial, sans-serif', fg);
+      return null;
+    }
+    const style = $('iconFaStyle').value, [weight, family] = FA_FAMILY[style];
+    const ch = faGlyph($('iconFa').value, style);
+    if (!ch) return `Icon "${$('iconFa').value.trim()}" was not found in Font Awesome Free 6 (${style}).`;
+    try { await document.fonts.load(`${weight} 100px "${family}"`, ch); } catch (e) { /* use whatever is loaded */ }
+    drawGlyph(ctx, S, ch, weight, `"${family}"`, fg);
+    return null;
+  }
+  async function refreshIcon() {
+    const seq = ++iconSeq;
+    const c = $('iconPreview');
+    const err = await paintIcon(c.getContext('2d'), c.width);
+    if (seq !== iconSeq) return;
+    if (err) $('iconHint').textContent = err;
+    else if (!$('iconHint').textContent.startsWith('That image')) $('iconHint').textContent = 'The icon is drawn here at 1024x1024 and used for both the APK and the EXE.';
+  }
+  async function renderIconPng() {
+    const c = document.createElement('canvas'); c.width = c.height = 1024;
+    const err = await paintIcon(c.getContext('2d'), 1024);
+    if (err) throw new Error(err);
+    return c.toDataURL('image/png').split(',')[1];
+  }
+  refreshIcon();
+
+  // ---------- GitHub API ----------
+  async function gh(path, token, opts = {}) {
+    const res = await fetch('https://api.github.com' + path, {
+      cache: 'no-store',
+      ...opts,
+      headers: {
+        'Authorization': 'Bearer ' + token,
+        'Accept': 'application/vnd.github+json',
+        'X-GitHub-Api-Version': '2022-11-28',
+        ...(opts.body ? { 'Content-Type': 'application/json' } : {}),
+        ...(opts.headers || {})
+      }
+    });
+    const text = await res.text();
+    let body = null;
+    try { body = text ? JSON.parse(text) : null; } catch (e) { body = text; }
+    if (!res.ok) {
+      const err = new Error(`GitHub API ${res.status}: ${(body && body.message) || res.statusText}`);
+      err.status = res.status; err.body = body;
+      throw err;
+    }
+    return body;
+  }
+  async function getFile(o, r, token, path, branch) {
+    try { return await gh(`/repos/${o}/${r}/contents/${encPath(path)}?ref=${encodeURIComponent(branch)}`, token); }
+    catch (e) { if (e.status === 404) return null; throw e; }
+  }
+  async function putFile(o, r, token, branch, path, { text, b64 }, message) {
+    const existing = await getFile(o, r, token, path, branch);
+    return gh(`/repos/${o}/${r}/contents/${encPath(path)}`, token, {
+      method: 'PUT',
+      body: JSON.stringify({ message, branch, content: b64 || toB64Text(text), ...(existing ? { sha: existing.sha } : {}) })
+    });
+  }
+  async function deleteIfExists(o, r, token, branch, path, message) {
+    const existing = await getFile(o, r, token, path, branch);
+    if (!existing) return false;
+    await gh(`/repos/${o}/${r}/contents/${encPath(path)}`, token, {
+      method: 'DELETE', body: JSON.stringify({ message, branch, sha: existing.sha })
+    });
+    return true;
+  }
+  async function tokenScopes(token) {
+    const res = await fetch('https://api.github.com/user', {
+      cache: 'no-store',
+      headers: { 'Authorization': 'Bearer ' + token, 'Accept': 'application/vnd.github+json' }
+    });
+    if (res.status === 401) { const e = new Error('GitHub API 401: Bad credentials'); e.status = 401; throw e; }
+    const h = res.headers.get('X-OAuth-Scopes');
+    return h === null ? null : h.split(',').map((s) => s.trim()).filter(Boolean);
+  }
+
+  // ---------- live job view ----------
+  const JOB_ICON = {
+    queued: 'fa-regular fa-clock', pending: 'fa-regular fa-clock', waiting: 'fa-regular fa-clock',
+    in_progress: 'fa-solid fa-spinner fa-spin', success: 'fa-solid fa-circle-check',
+    failure: 'fa-solid fa-circle-xmark', cancelled: 'fa-solid fa-ban', timed_out: 'fa-solid fa-circle-xmark',
+    skipped: 'fa-solid fa-minus'
+  };
+  function renderJobs(jobs) {
+    jobsEl.style.display = jobs.length ? 'block' : 'none';
+    jobsEl.innerHTML = '';
+    for (const j of jobs) {
+      const state = j.status === 'completed' ? (j.conclusion || 'success') : j.status;
+      const row = document.createElement('div'); row.className = 'job ' + state;
+      const ic = document.createElement('i'); ic.className = JOB_ICON[state] || 'fa-regular fa-clock';
+      const nm = document.createElement('span'); nm.className = 'jname'; nm.textContent = j.name;
+      const st = document.createElement('span'); st.className = 'jstep';
+      const cur = (j.steps || []).find((s) => s.status === 'in_progress');
+      st.textContent = state === 'in_progress' && cur ? cur.name : state.replace('_', ' ');
+      row.append(ic, nm, st); jobsEl.appendChild(row);
+    }
+  }
+
+  async function notify(text) {
+    try { if ('Notification' in window && Notification.permission === 'granted') new Notification('Shipyard', { body: text }); } catch (e) { /* ignore */ }
+  }
+
+  // ---------- main ----------
+  async function run() {
+    const token = $('token').value.trim();
+    const rp = parseRepo();
+    const appName = $('appName').value.trim();
+    const appId = $('appId').value.trim();
+    const mode = $('mode').value;
+    const webUrl = $('webUrl').value.trim();
+    const siteDir = ($('siteDir').value.trim() || '.').replace(/^\.\/|\/+$/g, '') || '.';
+    const buildApk = $('buildApk').checked, buildExe = $('buildExe').checked;
+    const verPrefix = $('verPrefix').value.trim() || '1.0';
+    const splash = $('splashHex').value.trim();
+    const exeW = parseInt($('exeWidth').value, 10), exeH = parseInt($('exeHeight').value, 10);
+
+    clearLog();
+    if (!token) return log('Paste your personal access token first.', 'err');
+    if (!rp) return log('Repository must look like: owner/repo', 'err');
+    if (!appName) return log('Enter an app name.', 'err');
+    if (!/^[a-z][a-z0-9]*(\.[a-z][a-z0-9]*)+$/.test(appId)) return log('App ID must be lowercase letters and digits in dot-separated parts, each starting with a letter, e.g. com.yourname.myapp', 'err');
+    if (!buildApk && !buildExe) return log('Tick at least one of Android APK or Windows EXE.', 'err');
+    if (mode === 'url' && !/^https:\/\/[^\s/]+(\/\S*)?$/.test(webUrl)) return log('Website URL must start with https://', 'err');
+    if (!/^\d+\.\d+$/.test(verPrefix)) return log('Version prefix must look like 1.0 or 2.3', 'err');
+    if (!HEX.test(splash)) return log('Splash color must be a hex color like #f26b1d', 'err');
+    if (!(exeW >= 300 && exeH >= 300)) return log('Window width and height must be at least 300.', 'err');
+    const { owner, repo } = rp;
+
+    $('runBtn').disabled = true;
+    setStatus('working');
+    let iconPng;
+    try { iconPng = await renderIconPng(); } catch (e) { log(e.message, 'err'); setStatus('error'); $('runBtn').disabled = false; return; }
+    try { if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission(); } catch (e) { /* ignore */ }
+
+    try {
+      log(`Checking access to ${owner}/${repo}.`, 'dim');
+      const scopes = await tokenScopes(token);
+      if (scopes && !scopes.includes('workflow')) {
+        log(`Your classic token has scopes: ${scopes.join(', ') || 'none'}. It is missing "workflow", so GitHub will refuse to create the workflow file.`, 'err');
+        log('Edit the token at github.com/settings/tokens, tick "workflow", save, then paste it again.', 'err');
+        setStatus('error'); return;
+      }
+      if (scopes === null) log('Fine-grained token detected. It needs Contents, Actions and Workflows read/write on this repo.', 'dim');
+
+      const repoInfo = await gh(`/repos/${owner}/${repo}`, token);
+      const branch = repoInfo.default_branch;
+      if (repoInfo.permissions && repoInfo.permissions.push === false) {
+        log('This token cannot push to that repo.', 'err'); setStatus('error'); return;
+      }
+      log(`Found repo. Default branch: ${branch}`, 'ok');
+
+      if (mode === 'bundle') {
+        const idx = siteDir === '.' ? 'index.html' : siteDir + '/index.html';
+        if (!(await getFile(owner, repo, token, idx, branch))) {
+          log(`No ${idx} in the repo. Fix the folder name or switch to Live URL.`, 'err'); setStatus('error'); return;
+        }
+      }
+
+      if ($('cleanReinstall').checked) {
+        log('Removing old pipeline files.', 'dim');
+        const old = [CONFIG_PATH, ICON_PATH, ...LEGACY_PATHS];
+        for (const p of old) {
+          if (await deleteIfExists(owner, repo, token, branch, p, 'Remove old build pipeline file')) log(`Removed ${p}`, 'dim');
+        }
+        log('Old files cleared.', 'ok');
+      }
+
+      let lastSha = null;
+      const remember = (res) => { if (res && res.commit && res.commit.sha) lastSha = res.commit.sha; };
+
+      remember(await putFile(owner, repo, token, branch, ICON_PATH, { b64: iconPng }, 'Update app icon'));
+      log('Icon uploaded.', 'ok');
+      const config = {
+        app_name: appName, app_id: appId,
+        web_url: mode === 'url' ? webUrl : '',
+        site_dir: mode === 'bundle' ? siteDir : '.',
+        build_apk: buildApk, build_exe: buildExe,
+        icon: ICON_PATH,
+        version_prefix: verPrefix,
+        splash_color: splash,
+        android_orientation: $('orientation').value,
+        exe_width: exeW, exe_height: exeH,
+        exe_maximized: $('exeMax').checked, exe_resizable: $('exeResize').checked
+      };
+      remember(await putFile(owner, repo, token, branch, CONFIG_PATH, { text: JSON.stringify(config, null, 2) + '\n' }, 'Update app build settings'));
+      log('Settings saved.', 'ok');
+
+      const t0 = Date.now() - 60000;
+      remember(await putFile(owner, repo, token, branch, WORKFLOW_PATH,
+        { text: WORKFLOW_TEMPLATE.replace('__BRANCH__', branch) }, 'Update app build workflow'));
+      log('Workflow installed. The push itself starts the build.', 'ok');
+
+      // find the run: the push starts one by itself; fall back to a manual dispatch
+      let run = null, dispatched = false;
+      const findRun = async () => {
+        if (lastSha) {
+          const r = await gh(`/repos/${owner}/${repo}/actions/runs?head_sha=${lastSha}&per_page=5`, token);
+          const hit = (r.workflow_runs || []).filter((x) => x.path === WORKFLOW_PATH).sort((a, b) => b.id - a.id)[0];
+          if (hit) return hit;
+        }
+        const r = await gh(`/repos/${owner}/${repo}/actions/runs?event=workflow_dispatch&per_page=10`, token);
+        return (r.workflow_runs || []).filter((x) => x.path === WORKFLOW_PATH && Date.parse(x.created_at) >= t0).sort((a, b) => b.id - a.id)[0] || null;
+      };
+      log('Waiting for the build to start.', 'dim');
+      for (let i = 0; i < 12 && !run; i++) { await sleep(5000); try { run = await findRun(); } catch (e) { /* retry */ } }
+      if (!run) {
+        log('No automatic run appeared, starting one manually.', 'dim');
+        for (let i = 0; i < 8 && !dispatched; i++) {
+          try {
+            await gh(`/repos/${owner}/${repo}/actions/workflows/build-apps.yml/dispatches`, token, { method: 'POST', body: JSON.stringify({ ref: branch }) });
+            dispatched = true;
+          } catch (e) {
+            if (e.status === 404 || e.status === 422) await sleep(8000); else throw e;
+          }
+        }
+        for (let i = 0; i < 12 && !run; i++) { await sleep(4000); try { run = await findRun(); } catch (e) { /* retry */ } }
+      }
+      if (!run) {
+        log('Could not find the run. Open the Actions tab to see it:', 'warn');
+        log(`https://github.com/${owner}/${repo}/actions`, 'warn');
+        setStatus('error'); return;
+      }
+
+      log(`Build started: https://github.com/${owner}/${repo}/actions/runs/${run.id}`, 'ok');
+      log('Live status below. This page refreshes it every 10 seconds.', 'dim');
+
+      let info = run, lastLine = '';
+      const deadline = Date.now() + 75 * 60 * 1000;
+      while (Date.now() < deadline) {
+        info = await gh(`/repos/${owner}/${repo}/actions/runs/${run.id}`, token);
+        let jobs = [];
+        try { jobs = (await gh(`/repos/${owner}/${repo}/actions/runs/${run.id}/jobs?per_page=30`, token)).jobs || []; } catch (e) { /* ignore */ }
+        renderJobs(jobs);
+        const done = jobs.filter((j) => j.status === 'completed').length;
+        const line = `${info.status}${info.conclusion ? ' / ' + info.conclusion : ''} (${done}/${jobs.length || '?'} jobs finished)`;
+        document.title = `${info.status === 'completed' ? '' : '⏳ '}Shipyard · ${line}`;
+        if (line !== lastLine) { log(line, 'dim'); lastLine = line; }
+        if (info.status === 'completed') break;
+        await sleep(10000);
+      }
+
+      if (info.status !== 'completed') {
+        log('Still running after 75 minutes. Check the run page on GitHub.', 'warn'); setStatus('error'); return;
+      }
+
+      if (info.conclusion === 'success') {
+        log('Build finished successfully.', 'ok');
+        setStatus('done'); document.title = '✅ Shipyard · done';
+        let rel = null;
+        for (let i = 0; i < 6 && !rel; i++) {
+          try { rel = await gh(`/repos/${owner}/${repo}/releases/latest`, token); } catch (e) { await sleep(4000); }
+        }
+        if (rel) {
+          $('releaseLink').href = rel.html_url;
+          const list = $('dlList'); list.innerHTML = '';
+          for (const a of rel.assets || []) {
+            const link = document.createElement('a');
+            link.href = a.browser_download_url; link.target = '_blank'; link.rel = 'noopener';
+            link.textContent = `Download ${a.name}`;
+            list.appendChild(link);
+          }
+          releaseBox.style.display = 'flex';
+          log(`Release: ${rel.name}`, 'ok');
+        } else {
+          log("Build succeeded but the release is not visible yet. Check the repo's Releases tab in a minute.", 'warn');
+        }
+        notify('Build finished and published.');
+      } else if (info.conclusion === 'cancelled') {
+        log('This run was cancelled, most likely replaced by a newer push. A newer run is building: ' + `https://github.com/${owner}/${repo}/actions`, 'warn');
+        setStatus('failed');
+      } else {
+        let failed = '';
+        try {
+          const jobs = (await gh(`/repos/${owner}/${repo}/actions/runs/${run.id}/jobs?per_page=30`, token)).jobs || [];
+          for (const j of jobs.filter((x) => x.conclusion === 'failure')) {
+            const s = (j.steps || []).find((x) => x.conclusion === 'failure');
+            failed += `${j.name}${s ? ' at step "' + s.name + '"' : ''}; `;
+          }
+        } catch (e) { /* ignore */ }
+        log(`Build failed${failed ? ': ' + failed : '.'}`, 'err');
+        log(`Logs: https://github.com/${owner}/${repo}/actions/runs/${run.id}`, 'err');
+        setStatus('failed'); document.title = '❌ Shipyard · failed';
+        notify('Build failed. Open the page for details.');
+      }
+    } catch (e) {
+      log('Error: ' + e.message, 'err');
+      if (e.status === 401) log('Your token looks invalid or expired.', 'err');
+      if (e.status === 403) log('Token lacks permission. Classic: repo + workflow. Fine-grained: Contents, Actions and Workflows read/write.', 'err');
+      if (e.status === 404) log('Repo not found, or the token cannot see it. A private repo needs the repo scope.', 'err');
+      if (e.status === 422 || (e.message || '').includes('workflow')) log('If this mentions "workflow", the token is missing the workflow scope/permission.', 'err');
+      setStatus('error');
+    } finally {
+      $('runBtn').disabled = false;
+    }
+  }
+  $('runBtn').addEventListener('click', run);
+})();
+</script>
+</body>
+</html>
